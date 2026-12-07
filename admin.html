@@ -1,0 +1,118 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurevant Admin Panel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b10;color:white;font-family:Arial,sans-serif}
+header{padding:22px;background:#111923;border-bottom:1px solid #26313d}
+header h2{margin:0;color:#00d2ff}
+main{padding:22px;max-width:1100px;margin:auto}
+h1{font-size:25px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.card{background:#121923;border:1px solid #293542;padding:20px;border-radius:12px}
+.card p{color:#aaa;margin-bottom:5px}
+.card h2{color:#00d2ff;margin:8px 0}
+input,button{width:100%;padding:13px;margin:7px 0;border-radius:7px;border:1px solid #34404d}
+input{background:#080b10;color:white}
+button{background:#00d2ff;color:#001018;font-weight:bold;border:0}
+button:active{opacity:.8}
+table{width:100%;border-collapse:collapse;margin-top:15px}
+td,th{text-align:left;padding:12px;border-bottom:1px solid #293542}
+.small{font-size:12px;color:#aaa}
+@media(max-width:450px){.stats{grid-template-columns:1fr 1fr}main{padding:14px}}
+</style>
+</head>
+<body>
+
+<header>
+<h2>AUREVANT MARKET</h2>
+<div class="small">ADMIN CONTROL PANEL</div>
+</header>
+
+<main>
+<h1>Dashboard</h1>
+<p class="small">Selamat datang di panel pengelolaan toko.</p>
+
+<div class="stats">
+<div class="card">
+<p>Total Produk</p>
+<h2 id="total">0</h2>
+</div>
+<div class="card">
+<p>Total Pesanan</p>
+<h2>0</h2>
+</div>
+<div class="card">
+<p>Penjualan</p>
+<h2>Rp0</h2>
+</div>
+<div class="card">
+<p>Status Toko</p>
+<h2>Online</h2>
+</div>
+</div>
+
+<h2>Tambah Produk</h2>
+<div class="card">
+<input id="nama" placeholder="Nama produk">
+<input id="harga" type="number" placeholder="Harga produk (Rp)">
+<input id="kategori" placeholder="Kategori produk">
+<button onclick="tambah()">TAMBAH PRODUK</button>
+</div>
+
+<h2>Daftar Produk</h2>
+<div class="card">
+<div id="daftar"></div>
+</div>
+
+<p class="small">
+AUREVANT MARKET ID © 2026
+</p>
+</main>
+
+<script>
+let produk=JSON.parse(localStorage.getItem("aur_products")||"[]");
+
+function tampil(){
+document.getElementById("total").textContent=produk.length;
+document.getElementById("daftar").innerHTML=
+produk.length ? produk.map((p,i)=>`
+<div style="padding:12px;border-bottom:1px solid #34404d">
+<b>${p.nama.replace(/[&<>"']/g,"")}</b>
+<p class="small">${p.kategori.replace(/[&<>"']/g,"")} · Rp${p.harga.toLocaleString("id-ID")}</p>
+<button onclick="hapus(${i})">HAPUS</button>
+</div>`).join("") : "Belum ada produk.";
+}
+
+function tambah(){
+let nama=document.getElementById("nama").value.trim();
+let harga=Number(document.getElementById("harga").value);
+let kategori=document.getElementById("kategori").value.trim();
+if(!nama||!harga||harga<1||!kategori){
+alert("Lengkapi semua data produk!");
+return;
+}
+produk.push({nama,harga,kategori});
+localStorage.setItem("aur_products",JSON.stringify(produk));
+document.getElementById("nama").value="";
+document.getElementById("harga").value="";
+document.getElementById("kategori").value="";
+tampil();
+alert("Produk berhasil ditambahkan!");
+}
+
+function hapus(i){
+if(confirm("Hapus produk ini?")){
+produk.splice(i,1);
+localStorage.setItem("aur_products",JSON.stringify(produk));
+tampil();
+}
+}
+tampil();
+</script>
+</body>
+</html>
