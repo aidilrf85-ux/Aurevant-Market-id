@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat Pelanggan | AUREVANT MARKET</title>
+  <style>
+    :root{--bg:#080b10;--panel:#111923;--panel2:#0c121a;--line:#263342;--text:#f4f7fb;--muted:#9aa8b7;--blue:#00d2ff}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Arial,sans-serif}
+    header{padding:18px 22px;background:#0e1721;border-bottom:1px solid var(--line);font-weight:800;letter-spacing:.5px}
+    header span{color:var(--blue)}main{max-width:850px;margin:28px auto;padding:0 14px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 12px 35px #0005}
+    h1{font-size:23px;margin:0 0 8px}p{color:var(--muted);line-height:1.5}
+    input,textarea,button{font:inherit}input,textarea{width:100%;padding:13px;margin:7px 0;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);outline:none}
+    input:focus,textarea:focus{border-color:var(--blue)}button{border:0;border-radius:8px;padding:12px 16px;background:var(--blue);color:#001018;font-weight:700;cursor:pointer}
+    button.secondary{background:#263342;color:var(--text)}button:disabled{opacity:.5;cursor:not-allowed}
+    .row{display:flex;gap:9px;flex-wrap:wrap}.row>*{flex:1}.hidden{display:none!important}
+    #messages{height:390px;overflow:auto;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;margin:14px 0}
+    .msg{max-width:82%;padding:10px 12px;border-radius:12px;margin:9px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+    .mine{background:#063c50;margin-left:auto}.admin{background:#253242;margin-right:auto}
+    .meta{font-size:11px;color:#b7c5d2;margin-top:5px}.status{font-size:13px;color:var(--muted);margin:10px 0}
+    .error{color:#ff8e8e}.success{color:#77e6a6}.topline{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    @media(max-width:560px){main{margin:16px auto}.card{padding:15px}#messages{height:55vh}}
+  </style>
+</head>
+<body>
+<header>AUREVANT <span>MARKET</span> <small style="display:block;color:#9aa8b7;font-weight:400;font-size:11px">CUSTOMER SUPPORT</small></header>
+<main>
+  <section id="authCard" class="card">
+    <h1>Chat / Order melalui Website</h1>
+    <p>Masuk atau buat akun untuk menghubungi admin AUREVANT MARKET.</p>
+    <div id="registerFields" class="hidden"><input id="name" autocomplete="name" placeholder="Nama lengkap"></div>
+    <input id="email" type="email" autocomplete="email" placeholder="Alamat email">
+    <input id="password" type="password" autocomplete="current-password" placeholder="Password (minimal 6 karakter)">
+    <div class="row">
+      <button id="loginBtn">Login</button>
+      <button id="registerBtn" class="secondary">Daftar akun</button>
+    </div>
+    <div id="authStatus" class="status" aria-live="polite"></div>
+  </section>
+
+  <section id="chatCard" class="card hidden">
+    <div class="topline"><div><h1>Ruang Chat Admin</h1><div id="who" class="status"></div></div><button id="logoutBtn" class="secondary">Keluar</button></div>
+    <p>Kirim pertanyaan atau detail pesanan. Jangan kirim password, kode OTP, atau informasi pembayaran rahasia.</p>
+    <div id="messages" aria-live="polite"></div>
+    <textarea id="messageInput" rows="3" maxlength="2000" placeholder="Tulis pesan atau detail pesanan..."></textarea>
+    <div class="row"><button id="sendBtn">Kirim pesan</button></div>
+    <div id="chatStatus" class="status" aria-live="polite"></div>
+  </section>
+</main>
+
+<script type="module">
+  // 1) Buat project Firebase, aktifkan Authentication > Email/Password dan Cloud Firestore.
+  // 2) Ganti seluruh nilai di firebaseConfig dengan konfigurasi project milikmu.
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import {
+    getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+    signOut, onAuthStateChanged, updateProfile
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+  import {
+    getFirestore, doc, setDoc, collection, addDoc, query, orderBy,
+    onSnapshot, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "GANTI_DENGAN_FIREBASE_API_KEY",
+    authDomain: "GANTI_DENGAN_PROJECT_ID.firebaseapp.com",
+    projectId: "GANTI_DENGAN_PROJECT_ID",
+    storageBucket: "GANTI_DENGAN_PROJECT_ID.appspot.com",
+    messagingSenderId: "GANTI_DENGAN_SENDER_ID",
+    appId: "GANTI_DENGAN_APP_ID"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const $ = id => document.getElementById(id);
+  let stopMessages = null;
+
+  function status(id, text, kind="") {
+    $(id).textContent = text;
+    $(id).className = "status " + kind;
+  }
+  function showChat(user) {
+    $("authCard").classList.add("hidden");
+    $("chatCard").classList.remove("hidden");
+    $("who").textContent = `${user.displayName || "Pelanggan"} • ${user.email}`;
+    listenMessages(user);
+  }
+  function showAuth() {
+    if (stopMessages) stopMessages();
+    stopMessages = null;
+    $("chatCard").classList.add("hidden");
+    $("authCard").classList.remove("hidden");
+  }
+
+  $("registerBtn").addEventListener("click", async () => {
+    $("registerFields").classList.remove("hidden");
+    const name = $("name").value.trim();
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!name) return status("authStatus", "Isi nama lengkap terlebih dahulu.", "error");
+    if (!email || password.length < 6) return status("authStatus", "Isi email dan password minimal 6 karakter.", "error");
+    try {
+      const result = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(result.user, {displayName:name});
+      await setDoc(doc(db, "conversations", result.user.uid), {
+        uid: result.user.uid, name, email, lastMessage: "", updatedAt: serverTimestamp()
+      }, {merge:true});
+      status("authStatus", "Akun berhasil dibuat.", "success");
+    } catch (e) { status("authStatus", friendlyError(e), "error"); }
+  });
+
+  $("loginBtn").addEventListener("click", async () => {
+    const email = $("email").value.trim(), password = $("password").value;
+    if (!email || !password) return status("authStatus", "Isi email dan password.", "error");
+    try {
+      const result = await signInWithEmailAndPassword(auth, email, password);
+      await setDoc(doc(db, "conversations", result.user.uid), {
+        uid: result.user.uid, name: result.user.displayName || "Pelanggan",
+        email: result.user.email, updatedAt: serverTimestamp()
+      }, {merge:true});
+    } catch (e) { status("authStatus", friendlyError(e), "error"); }
+  });
+
+  $("logoutBtn").addEventListener("click", () => signOut(auth));
+  $("sendBtn").addEventListener("click", async () => {
+    const user = auth.currentUser, text = $("messageInput").value.trim();
+    if (!user || !text) return;
+    $("sendBtn").disabled = true;
+    try {
+      const conversationRef = doc(db, "conversations", user.uid);
+      await addDoc(collection(conversationRef, "messages"), {
+        uid:user.uid, senderUid:user.uid, sender:"customer",
+        text, createdAt:serverTimestamp()
+      });
+      await setDoc(conversationRef, {lastMessage:text, updatedAt:serverTimestamp()}, {merge:true});
+      $("messageInput").value = "";
+      status("chatStatus", "Pesan terkirim.", "success");
+    } catch (e) { status("chatStatus", friendlyError(e), "error"); }
+    finally { $("sendBtn").disabled = false; }
+  });
+
+  function listenMessages(user) {
+    if (stopMessages) stopMessages();
+    const q = query(collection(db, "conversations", user.uid, "messages"), orderBy("createdAt"));
+    stopMessages = onSnapshot(q, snapshot => {
+      const box = $("messages"); box.replaceChildren();
+      snapshot.forEach(item => {
+        const m = item.data();
+        const bubble = document.createElement("div");
+        bubble.className = "msg " + (m.sender === "admin" ? "admin" : "mine");
+        const body = document.createElement("div"); body.textContent = m.text || "";
+        const meta = document.createElement("div"); meta.className = "meta";
+        const date = m.createdAt?.toDate ? m.createdAt.toDate().toLocaleString("id-ID") : "Mengirim...";
+        meta.textContent = `${m.sender === "admin" ? "Admin" : "Kamu"} • ${date}`;
+        bubble.append(body, meta); box.appendChild(bubble);
+      });
+      box.scrollTop = box.scrollHeight;
+    }, e => status("chatStatus", friendlyError(e), "error"));
+  }
+
+  function friendlyError(e) {
+    const map = {
+      "auth/email-already-in-use":"Email sudah terdaftar.",
+      "auth/invalid-email":"Format email tidak valid.",
+      "auth/weak-password":"Password terlalu lemah.",
+      "auth/invalid-credential":"Email atau password salah.",
+      "permission-denied":"Akses ditolak. Periksa Firestore Security Rules."
+    };
+    return map[e.code] || e.message || "Terjadi kesalahan.";
+  }
+  onAuthStateChanged(auth, user => user ? showChat(user) : showAuth());
+</script>
+</body>
+</html>
